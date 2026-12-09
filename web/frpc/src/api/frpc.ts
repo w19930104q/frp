@@ -62,6 +62,13 @@ export const deleteStoreProxy = (name: string) => {
   return http.delete<void>(`/api/store/proxies/${encodeURIComponent(name)}`)
 }
 
+export const setStoreProxyEnabled = (name: string, enabled: boolean) => {
+  return http.put<ProxyDefinition>(
+    `/api/store/proxies/${encodeURIComponent(name)}/enabled`,
+    { enabled },
+  )
+}
+
 // Store API - Visitors
 export const listStoreVisitors = () => {
   return http.get<VisitorListResp>('/api/store/visitors')

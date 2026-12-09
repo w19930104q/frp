@@ -7,6 +7,7 @@ import ProxyList from '../views/ProxyList.vue'
 import VisitorDetail from '../views/VisitorDetail.vue'
 import VisitorEdit from '../views/VisitorEdit.vue'
 import VisitorList from '../views/VisitorList.vue'
+import AuditLogs from '../views/AuditLogs.vue'
 import { useProxyStore } from '../stores/proxy'
 
 const router = createRouter({
@@ -64,6 +65,11 @@ const router = createRouter({
       path: '/config',
       name: 'ClientConfigure',
       component: ClientConfigure,
+    },
+    {
+      path: '/audit',
+      name: 'AuditLogs',
+      component: AuditLogs,
     },
   ],
 })

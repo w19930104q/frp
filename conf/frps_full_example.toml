@@ -80,6 +80,13 @@ webServer.password = "admin"
 # Dashboard port must be set first
 webServer.pprofEnable = false
 
+# Persistent audit trail for dashboard login and management operations.
+# The file is JSON Lines and survives process restarts. If path is empty,
+# frps writes under the operating system temporary directory.
+# webServer.audit.path = "/var/log/frp/frps-audit.jsonl"
+# Maximum retained records; oldest records are removed after the limit.
+webServer.audit.maxRecords = 100000
+
 # Deprecated: enablePrometheus exports /metrics on webServer only.
 # Use metricsServer.port instead; it enables business metrics automatically.
 enablePrometheus = true

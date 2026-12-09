@@ -66,10 +66,28 @@ type WebServerConfig struct {
 	PprofEnable bool `json:"pprofEnable,omitempty"`
 	// Enable TLS if TLSConfig is not nil.
 	TLS *TLSConfig `json:"tls,omitempty"`
+	// Audit configures persistent management-operation audit logs.
+	Audit *AuditLogConfig `json:"audit,omitempty"`
 }
 
 func (c *WebServerConfig) Complete() {
 	c.Addr = util.EmptyOr(c.Addr, "127.0.0.1")
+}
+
+// AuditLogConfig configures the bounded audit trail for dashboard operations.
+type AuditLogConfig struct {
+	// Path is the JSONL audit file. If empty, frp uses a file under the
+	// operating system temporary directory.
+	Path string `json:"path,omitempty"`
+	// MaxRecords is the maximum number of retained audit records. When the
+	// limit is reached, the oldest records are removed first.
+	MaxRecords int `json:"maxRecords,omitempty"`
+}
+
+func (c *AuditLogConfig) Complete() {
+	if c.MaxRecords <= 0 {
+		c.MaxRecords = 100000
+	}
 }
 
 // MetricsServerConfig configures a separate listener for health checks, metrics

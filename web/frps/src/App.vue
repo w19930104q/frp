@@ -80,6 +80,14 @@
           >
             Proxies
           </router-link>
+          <router-link
+            to="/audit"
+            class="sidebar-link"
+            :class="{ active: route.path.startsWith('/audit') }"
+            @click="closeSidebar"
+          >
+            Audit Logs
+          </router-link>
         </nav>
       </aside>
 

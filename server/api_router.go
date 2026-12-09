@@ -28,6 +28,9 @@ func (svr *Service) registerRouteHandlers(helper *httppkg.RouterRegisterHelper) 
 	helper.Router.HandleFunc("/healthz", healthz)
 	subRouter := helper.Router.NewRoute().Subrouter()
 
+	if svr.auditStore != nil {
+		subRouter.Use(adminapi.NewServerAuditMiddleware(svr.auditStore).Wrap)
+	}
 	subRouter.Use(helper.AuthMiddleware)
 	subRouter.Use(httppkg.NewRequestLogger)
 
@@ -36,7 +39,8 @@ func (svr *Service) registerRouteHandlers(helper *httppkg.RouterRegisterHelper) 
 		subRouter.Handle("/metrics", promhttp.Handler())
 	}
 
-	apiController := adminapi.NewController(svr.cfg, svr.clientRegistry, svr.pxyManager)
+	apiController := adminapi.NewController(svr.cfg, svr.clientRegistry, svr.pxyManager,
+		adminapi.WithAuditStore(svr.auditStore))
 
 	// apis
 	subRouter.HandleFunc("/api/serverinfo", httppkg.MakeHTTPHandlerFunc(apiController.APIServerInfo)).Methods("GET")
@@ -47,6 +51,10 @@ func (svr *Service) registerRouteHandlers(helper *httppkg.RouterRegisterHelper) 
 	subRouter.HandleFunc("/api/clients", httppkg.MakeHTTPHandlerFunc(apiController.APIClientList)).Methods("GET")
 	subRouter.HandleFunc("/api/clients/{key}", httppkg.MakeHTTPHandlerFunc(apiController.APIClientDetail)).Methods("GET")
 	subRouter.HandleFunc("/api/proxies", httppkg.MakeHTTPHandlerFunc(apiController.DeleteProxies)).Methods("DELETE")
+	subRouter.HandleFunc("/api/audit", httppkg.MakeHTTPHandlerFunc(apiController.AuditLogs)).Methods("GET")
+	subRouter.HandleFunc("/api/audit-logs", httppkg.MakeHTTPHandlerFunc(apiController.AuditLogs)).Methods("GET")
+	subRouter.HandleFunc("/api/audit/logs", httppkg.MakeHTTPHandlerFunc(apiController.AuditLogs)).Methods("GET")
+	subRouter.HandleFunc("/api/v2/audit-logs", httppkg.MakeHTTPHandlerFuncV2(apiController.AuditLogs)).Methods("GET")
 
 	subRouter.HandleFunc("/api/v2/users", httppkg.MakeHTTPHandlerFuncV2(apiController.APIV2UserList)).Methods("GET")
 	subRouter.HandleFunc("/api/v2/system/info", httppkg.MakeHTTPHandlerFuncV2(apiController.APIV2SystemInfo)).Methods("GET")

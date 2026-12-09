@@ -119,6 +119,20 @@ func handleTermSignal(svr *client.Service) {
 	svr.GracefulClose(500 * time.Millisecond)
 }
 
+func applyDefaultAuditPath(webServer *v1.WebServerConfig, configFile string) {
+	if webServer.Audit == nil {
+		webServer.Audit = &v1.AuditLogConfig{}
+	}
+	if webServer.Audit.Path != "" {
+		return
+	}
+	if configFile == "" {
+		webServer.Audit.Path = "frpc-audit.jsonl"
+		return
+	}
+	webServer.Audit.Path = filepath.Join(filepath.Dir(configFile), "frpc-audit.jsonl")
+}
+
 func runClient(cfgFilePath string, unsafeFeatures *security.UnsafeFeatures) error {
 	// Load configuration
 	result, err := config.LoadClientConfigResult(cfgFilePath, strictConfigMode)
@@ -194,6 +208,7 @@ func startServiceWithAggregator(
 		log.Infof("start frpc service for config file [%s] with aggregated configuration", cfgFile)
 		defer log.Infof("frpc service for config file [%s] stopped", cfgFile)
 	}
+	applyDefaultAuditPath(&cfg.WebServer, cfgFile)
 	svr, err := client.NewService(client.ServiceOptions{
 		Common:                 cfg,
 		ConfigSourceAggregator: aggregator,
@@ -204,9 +219,7 @@ func startServiceWithAggregator(
 		return err
 	}
 
-	shouldGracefulClose := cfg.Transport.Protocol == "kcp" || cfg.Transport.Protocol == "quic"
-	if shouldGracefulClose {
-		go handleTermSignal(svr)
-	}
+	// Always handle termination so audit records are drained and persisted.
+	go handleTermSignal(svr)
 	return svr.Run(context.Background())
 }

@@ -29,6 +29,7 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/fatedier/frp/client/proxy"
+	"github.com/fatedier/frp/pkg/audit"
 	"github.com/fatedier/frp/pkg/auth"
 	"github.com/fatedier/frp/pkg/config"
 	"github.com/fatedier/frp/pkg/config/source"
@@ -126,6 +127,7 @@ type Service struct {
 	// web server for admin UI and apis
 	webServer     *httppkg.Server
 	metricsServer *httppkg.Server
+	auditStore    *audit.Store
 
 	vnetController *vnet.Controller
 
@@ -236,6 +238,12 @@ func NewService(options ServiceOptions) (*Service, error) {
 	}
 
 	if webServer != nil {
+		auditStore, err := newDashboardAuditStore(options.Common.WebServer, "frpc")
+		if err != nil {
+			s.Close()
+			return nil, fmt.Errorf("create audit store: %w", err)
+		}
+		s.auditStore = auditStore
 		webServer.RouteRegister(s.registerRouteHandlers)
 	}
 	if options.Common.VirtualNet.Address != "" {
@@ -530,6 +538,10 @@ func (svr *Service) stop() {
 	if svr.webServer != nil {
 		svr.webServer.Close()
 		svr.webServer = nil
+	}
+	if svr.auditStore != nil {
+		_ = svr.auditStore.Close()
+		svr.auditStore = nil
 	}
 	if svr.metricsServer != nil {
 		svr.metricsServer.Close()

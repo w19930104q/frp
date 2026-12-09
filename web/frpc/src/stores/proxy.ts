@@ -4,10 +4,10 @@ import type { ProxyStatus, ProxyDefinition } from '../types'
 import {
   getStatus,
   listStoreProxies,
-  getStoreProxy,
   createStoreProxy,
   updateStoreProxy,
   deleteStoreProxy,
+  setStoreProxyEnabled,
 } from '../api/frpc'
 
 export const useProxyStore = defineStore('proxy', () => {
@@ -78,12 +78,7 @@ export const useProxyStore = defineStore('proxy', () => {
   }
 
   const toggleProxy = async (name: string, enabled: boolean) => {
-    const def = await getStoreProxy(name)
-    const block = (def as any)[def.type]
-    if (block) {
-      block.enabled = enabled
-    }
-    await updateStoreProxy(name, def)
+    await setStoreProxyEnabled(name, enabled)
     await fetchStatus()
     await fetchStoreProxies()
   }

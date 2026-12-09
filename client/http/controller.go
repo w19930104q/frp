@@ -27,6 +27,7 @@ import (
 	"github.com/fatedier/frp/client/configmgmt"
 	"github.com/fatedier/frp/client/http/model"
 	"github.com/fatedier/frp/client/proxy"
+	"github.com/fatedier/frp/pkg/audit"
 	httppkg "github.com/fatedier/frp/pkg/util/http"
 	"github.com/fatedier/frp/pkg/util/jsonx"
 )
@@ -35,19 +36,30 @@ import (
 type Controller struct {
 	serverAddr string
 	manager    configmgmt.ConfigManager
+	auditStore *audit.Store
 }
 
 // ControllerParams contains parameters for creating an APIController.
 type ControllerParams struct {
 	ServerAddr string
 	Manager    configmgmt.ConfigManager
+	AuditStore *audit.Store
 }
 
 func NewController(params ControllerParams) *Controller {
 	return &Controller{
 		serverAddr: params.ServerAddr,
 		manager:    params.Manager,
+		auditStore: params.AuditStore,
 	}
+}
+
+// AuditLogs returns management audit records.
+func (c *Controller) AuditLogs(ctx *httppkg.Context) (any, error) {
+	if c.auditStore == nil {
+		return audit.Page{Items: []audit.Event{}}, nil
+	}
+	return c.auditStore.Query(audit.QueryFromRequest(ctx.Req))
 }
 
 func (c *Controller) toHTTPError(err error) error {

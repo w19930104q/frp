@@ -35,6 +35,7 @@ import (
 	quic "github.com/quic-go/quic-go"
 	"github.com/samber/lo"
 
+	"github.com/fatedier/frp/pkg/audit"
 	"github.com/fatedier/frp/pkg/auth"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 	"github.com/fatedier/frp/pkg/config/v1/validation"
@@ -123,6 +124,7 @@ type Service struct {
 	// web server for dashboard UI and apis
 	webServer     *httppkg.Server
 	metricsServer *httppkg.Server
+	auditStore    *audit.Store
 	// HTTP vhost resources are started and owned by NewService.
 	httpVhostServer   *http.Server
 	httpVhostListener net.Listener
@@ -391,6 +393,12 @@ func NewService(cfg *v1.ServerConfig) (*Service, error) {
 	svr.rc.TCPGroupCtl = group.NewTCPGroupCtl(svr.rc.TCPPortManager)
 
 	if svr.webServer != nil {
+		auditStore, err := newDashboardAuditStore(cfg.WebServer, "frps")
+		if err != nil {
+			_ = svr.webServer.Close()
+			return nil, fmt.Errorf("create audit store: %w", err)
+		}
+		svr.auditStore = auditStore
 		svr.webServer.RouteRegister(svr.registerRouteHandlers)
 	}
 	initialized = true
@@ -511,6 +519,10 @@ func (svr *Service) closeResources() {
 	}
 	if svr.webServer != nil {
 		svr.webServer.Close()
+	}
+	if svr.auditStore != nil {
+		_ = svr.auditStore.Close()
+		svr.auditStore = nil
 	}
 	if svr.metricsServer != nil {
 		svr.metricsServer.Close()

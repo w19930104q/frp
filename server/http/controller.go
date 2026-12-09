@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fatedier/frp/pkg/audit"
 	"github.com/fatedier/frp/pkg/config/types"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 	"github.com/fatedier/frp/pkg/metrics/mem"
@@ -38,6 +39,7 @@ type Controller struct {
 	serverCfg      *v1.ServerConfig
 	clientRegistry *registry.ClientRegistry
 	pxyManager     ProxyManager
+	auditStore     *audit.Store
 }
 
 type ProxyManager interface {
@@ -48,12 +50,34 @@ func NewController(
 	serverCfg *v1.ServerConfig,
 	clientRegistry *registry.ClientRegistry,
 	pxyManager ProxyManager,
+	options ...ControllerOption,
 ) *Controller {
-	return &Controller{
+	c := &Controller{
 		serverCfg:      serverCfg,
 		clientRegistry: clientRegistry,
 		pxyManager:     pxyManager,
 	}
+	for _, option := range options {
+		option(c)
+	}
+	return c
+}
+
+// ControllerOption customizes a Controller without breaking existing tests.
+type ControllerOption func(*Controller)
+
+func WithAuditStore(store *audit.Store) ControllerOption {
+	return func(c *Controller) {
+		c.auditStore = store
+	}
+}
+
+// AuditLogs returns management audit records.
+func (c *Controller) AuditLogs(ctx *httppkg.Context) (any, error) {
+	if c.auditStore == nil {
+		return audit.Page{Items: []audit.Event{}}, nil
+	}
+	return c.auditStore.Query(audit.QueryFromRequest(ctx.Req))
 }
 
 // /api/serverinfo

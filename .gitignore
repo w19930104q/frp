@@ -26,6 +26,9 @@ dist/
 client.crt
 client.key
 
+# Local audit logs
+*-audit.jsonl
+
 node_modules/
 
 # Cache

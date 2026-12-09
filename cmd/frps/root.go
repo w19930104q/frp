@@ -18,7 +18,10 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -81,6 +84,7 @@ var rootCmd = &cobra.Command{
 			}
 			svrCfg = &serverCfg
 		}
+		applyDefaultAuditPath(&svrCfg.WebServer, cfgFile, "frps-audit.jsonl")
 
 		unsafeFeatures := security.NewUnsafeFeatures(allowUnsafe)
 		validator := validation.NewConfigValidator(unsafeFeatures)
@@ -108,6 +112,20 @@ func Execute() {
 	}
 }
 
+func applyDefaultAuditPath(webServer *v1.WebServerConfig, configFile, fileName string) {
+	if webServer.Audit == nil {
+		webServer.Audit = &v1.AuditLogConfig{}
+	}
+	if webServer.Audit.Path != "" {
+		return
+	}
+	if configFile == "" {
+		webServer.Audit.Path = fileName
+		return
+	}
+	webServer.Audit.Path = filepath.Join(filepath.Dir(configFile), fileName)
+}
+
 func runServer(cfg *v1.ServerConfig) (err error) {
 	log.InitLogger(cfg.Log.To, cfg.Log.Level, int(cfg.Log.MaxDays), cfg.Log.DisablePrintColor)
 
@@ -122,6 +140,8 @@ func runServer(cfg *v1.ServerConfig) (err error) {
 		return err
 	}
 	log.Infof("frps started successfully")
-	svr.Run(context.Background())
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	svr.Run(ctx)
 	return
 }
