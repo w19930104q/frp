@@ -41,6 +41,22 @@ func Convert_ClientCommonConf_To_v1(conf *ClientCommonConf) *v1.ClientCommonConf
 
 	out.ServerAddr = conf.ServerAddr
 	out.ServerPort = conf.ServerPort
+	out.ServerFailover.AutoSwitchBack = new(conf.AutoSwitchBack)
+	out.ServerFailover.CheckInterval = conf.ServerFailoverCheckInterval
+	out.Servers = append(out.Servers, v1.ClientServerEndpoint{
+		Addr: conf.ServerAddr,
+		Port: conf.ServerPort,
+	})
+	for i, addr := range conf.ServerAddrs {
+		endpoint := v1.ClientServerEndpoint{Addr: addr}
+		if i < len(conf.ServerPorts) {
+			endpoint.Port = conf.ServerPorts[i]
+		}
+		if i < len(conf.ServerNames) {
+			endpoint.Name = conf.ServerNames[i]
+		}
+		out.Servers = append(out.Servers, endpoint)
+	}
 	out.NatHoleSTUNServer = conf.NatHoleSTUNServer
 	out.Transport.DialServerTimeout = conf.DialServerTimeout
 	out.Transport.DialServerKeepAlive = conf.DialServerKeepAlive

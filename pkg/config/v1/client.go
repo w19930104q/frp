@@ -15,7 +15,9 @@
 package v1
 
 import (
+	"net"
 	"os"
+	"strconv"
 
 	"github.com/samber/lo"
 
@@ -27,6 +29,25 @@ type ClientConfig struct {
 
 	Proxies  []TypedProxyConfig   `json:"proxies,omitempty"`
 	Visitors []TypedVisitorConfig `json:"visitors,omitempty"`
+}
+
+type ClientServerEndpoint struct {
+	// Name identifies this server in logs and frps dashboard responses.
+	Name string `json:"name,omitempty"`
+	// Addr specifies the server address.
+	Addr string `json:"addr"`
+	// Port specifies the server port. A zero value inherits serverPort.
+	Port int `json:"port,omitempty"`
+}
+
+type ClientServerFailoverConfig struct {
+	// AutoSwitchBack determines whether the client reconnects to a higher
+	// priority server after it recovers. The default is false to keep the
+	// client on its current healthy server and avoid repeated switching.
+	AutoSwitchBack *bool `json:"autoSwitchBack,omitempty"`
+	// CheckInterval is how often a standby higher-priority server is probed
+	// when AutoSwitchBack is enabled.
+	CheckInterval int64 `json:"checkInterval,omitempty"`
 }
 
 type ClientCommonConfig struct {
@@ -46,6 +67,11 @@ type ClientCommonConfig struct {
 	// ServerPort specifies the port to connect to the server on. By default,
 	// this value is 7000.
 	ServerPort int `json:"serverPort,omitempty"`
+	// Servers lists candidate frps servers in priority order. When empty, the
+	// client behaves as a single-server client using serverAddr and serverPort.
+	Servers []ClientServerEndpoint `json:"servers,omitempty"`
+	// ServerFailover controls switching back to a higher-priority server.
+	ServerFailover ClientServerFailoverConfig `json:"serverFailover,omitempty"`
 	// STUN server to help penetrate NAT hole.
 	NatHoleSTUNServer string `json:"natHoleStunServer,omitempty"`
 	// DNSServer specifies a DNS server address for FRPC to use. If this value
@@ -88,6 +114,24 @@ func (c *ClientCommonConfig) Complete() error {
 	c.ServerPort = util.EmptyOr(c.ServerPort, 7000)
 	c.LoginFailExit = util.EmptyOr(c.LoginFailExit, new(true))
 	c.NatHoleSTUNServer = util.EmptyOr(c.NatHoleSTUNServer, "stun.easyvoip.com:3478")
+	c.ServerFailover.AutoSwitchBack = util.EmptyOr(c.ServerFailover.AutoSwitchBack, new(false))
+	c.ServerFailover.CheckInterval = util.EmptyOr(c.ServerFailover.CheckInterval, 10)
+
+	if len(c.Servers) == 0 {
+		c.Servers = []ClientServerEndpoint{{
+			Name: c.ServerAddr,
+			Addr: c.ServerAddr,
+			Port: c.ServerPort,
+		}}
+	}
+	for i := range c.Servers {
+		if c.Servers[i].Port == 0 {
+			c.Servers[i].Port = c.ServerPort
+		}
+		if c.Servers[i].Name == "" {
+			c.Servers[i].Name = net.JoinHostPort(c.Servers[i].Addr, strconv.Itoa(c.Servers[i].Port))
+		}
+	}
 
 	if err := c.Auth.Complete(); err != nil {
 		return err

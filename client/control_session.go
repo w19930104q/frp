@@ -42,6 +42,7 @@ type controlSessionDialer struct {
 	auth           *auth.ClientAuth
 	clientSpec     *msg.ClientSpec
 	vnetController *vnet.Controller
+	serverName     string
 
 	connectorCreator func(context.Context, *v1.ClientCommonConfig) Connector
 }
@@ -100,22 +101,24 @@ func (d *controlSessionDialer) Dial(previousRunID string) (*SessionContext, erro
 		Connector:      newMessageConnector(connector, d.common.Transport.WireProtocol),
 		VnetController: d.vnetController,
 		UDPPacketCodec: loginResult.udpPacketCodec,
+		ServerName:     d.serverName,
 	}, nil
 }
 
 func (d *controlSessionDialer) buildLoginMsg(previousRunID string) (*msg.Login, error) {
 	hostname, _ := os.Hostname()
 	loginMsg := &msg.Login{
-		Arch:      runtime.GOARCH,
-		Os:        runtime.GOOS,
-		Hostname:  hostname,
-		PoolCount: d.common.Transport.PoolCount,
-		User:      d.common.User,
-		ClientID:  d.common.ClientID,
-		Version:   version.Full(),
-		Timestamp: time.Now().Unix(),
-		RunID:     previousRunID,
-		Metas:     d.common.Metadatas,
+		Arch:       runtime.GOARCH,
+		Os:         runtime.GOOS,
+		Hostname:   hostname,
+		PoolCount:  d.common.Transport.PoolCount,
+		User:       d.common.User,
+		ClientID:   d.common.ClientID,
+		Version:    version.Full(),
+		Timestamp:  time.Now().Unix(),
+		RunID:      previousRunID,
+		ServerName: d.serverName,
+		Metas:      d.common.Metadatas,
 	}
 	if d.clientSpec != nil {
 		loginMsg.ClientSpec = *d.clientSpec

@@ -70,7 +70,7 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 func newAPIController(svr *Service) *adminapi.Controller {
 	manager := newServiceConfigManager(svr)
 	return adminapi.NewController(adminapi.ControllerParams{
-		ServerAddr: svr.common.ServerAddr,
+		ServerAddr: svr.currentServerAddr,
 		Manager:    manager,
 	})
 }

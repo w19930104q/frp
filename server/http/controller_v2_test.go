@@ -379,7 +379,7 @@ func TestAPIV2ClientDetailEncodedKey(t *testing.T) {
 	})
 
 	clientRegistry := registry.NewClientRegistry()
-	clientRegistry.Register("url", "client/a?b#c", "run-url", "url-host", "1.0.0", "127.0.0.4", "v2")
+	clientRegistry.Register("url", "client/a?b#c", "run-url", "url-host", "1.0.0", "server", "127.0.0.4", "v2")
 	controller := NewController(&v1.ServerConfig{}, clientRegistry, serverproxy.NewManager())
 	router := newV2TestRouter(controller)
 
@@ -822,9 +822,9 @@ func newV2TestController(t *testing.T) *Controller {
 	})
 
 	clientRegistry := registry.NewClientRegistry()
-	clientRegistry.Register("", "legacy-client", "run-empty", "empty-host", "1.0.0", "127.0.0.1", "v1")
-	clientRegistry.Register("alice", "client-a", "run-a", "alice-host", "1.0.0", "127.0.0.2", "v2")
-	clientRegistry.Register("bob", "client-b", "run-b", "bob-host", "1.0.0", "127.0.0.3", "v1")
+	clientRegistry.Register("", "legacy-client", "run-empty", "empty-host", "1.0.0", "server", "127.0.0.1", "v1")
+	clientRegistry.Register("alice", "client-a", "run-a", "alice-host", "1.0.0", "server", "127.0.0.2", "v2")
+	clientRegistry.Register("bob", "client-b", "run-b", "bob-host", "1.0.0", "server", "127.0.0.3", "v1")
 	clientRegistry.MarkOfflineByRunID("run-b")
 
 	return NewController(&v1.ServerConfig{}, clientRegistry, serverproxy.NewManager())

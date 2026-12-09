@@ -196,7 +196,7 @@ func TestBuildProxyStatusRespStoreSourceEnabled(t *testing.T) {
 	}
 
 	controller := &Controller{
-		serverAddr: "127.0.0.1",
+		serverAddrFunc: func() string { return "127.0.0.1" },
 		manager: &fakeConfigManager{
 			isStoreProxyEnabledFn: func(name string) bool {
 				return name == "shared-proxy"
@@ -215,7 +215,10 @@ func TestBuildProxyStatusRespStoreSourceEnabled(t *testing.T) {
 
 func TestBuildProxyStatusRespRunningWithErrorKeepsRemoteAddr(t *testing.T) {
 	const certificateErr = "reload plugin https2http: invalid certificate"
-	controller := &Controller{serverAddr: "127.0.0.1", manager: &fakeConfigManager{}}
+	controller := &Controller{
+		serverAddrFunc: func() string { return "127.0.0.1" },
+		manager:        &fakeConfigManager{},
+	}
 	for _, tc := range []struct {
 		name, phase, err, remoteAddr string
 	}{

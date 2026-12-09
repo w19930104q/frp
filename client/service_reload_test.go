@@ -103,7 +103,7 @@ func TestServiceReloadDuringControlHandoff(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			svr := newReloadTestService(t, nil)
-			svr.loopLoginUntilSuccess(time.Second, true)
+			svr.loopLoginUntilSuccess(time.Second, true, 0)
 			previous := svr.ctl
 			require.NotNil(t, previous)
 			require.NoError(t, previous.Close())
@@ -131,7 +131,7 @@ func TestServiceReloadDuringControlHandoff(t *testing.T) {
 				waitLifecycleSignal(t, loginDone)
 			})
 			go func() {
-				svr.loopLoginUntilSuccess(time.Second, true)
+				svr.loopLoginUntilSuccess(time.Second, true, 0)
 				close(loginDone)
 			}()
 			waitLifecycleSignal(t, oldProxy.started)
@@ -202,7 +202,7 @@ func TestServiceReloadWhileLoginPending(t *testing.T) {
 		waitLifecycleSignal(t, loginDone)
 	})
 	go func() {
-		svr.loopLoginUntilSuccess(time.Second, true)
+		svr.loopLoginUntilSuccess(time.Second, true, 0)
 		close(loginDone)
 	}()
 	waitLifecycleSignal(t, loginStarted)

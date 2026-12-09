@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/ini.v1"
@@ -40,6 +41,15 @@ type ClientCommonConf struct {
 	// ServerPort specifies the port to connect to the server on. By default,
 	// this value is 7000.
 	ServerPort int `ini:"server_port" json:"server_port"`
+	// ServerAddrs lists backup server addresses. Server names can be set with
+	// server_names using the same comma-separated order.
+	ServerAddrs []string `ini:"server_addrs" json:"server_addrs"`
+	ServerNames []string `ini:"server_names" json:"server_names"`
+	// ServerPorts lists per-server backup ports. When omitted, every backup
+	// inherits the common ServerPort.
+	ServerPorts                 []int `ini:"-" json:"server_ports"`
+	AutoSwitchBack              bool  `ini:"auto_switch_back" json:"auto_switch_back"`
+	ServerFailoverCheckInterval int64 `ini:"server_failover_check_interval" json:"server_failover_check_interval"`
 	// STUN server to help penetrate NAT hole.
 	NatHoleSTUNServer string `ini:"nat_hole_stun_server" json:"nat_hole_stun_server"`
 	// The maximum amount of time a dial to server will wait for a connect to complete.
@@ -195,8 +205,42 @@ func UnmarshalClientConfFromIni(source any) (ClientCommonConf, error) {
 
 	common.Metas = GetMapWithoutPrefix(s.KeysHash(), "meta_")
 	common.OidcAdditionalEndpointParams = GetMapWithoutPrefix(s.KeysHash(), "oidc_additional_")
+	common.ServerAddrs = splitAndTrimCSV(s.Key("server_addrs").String())
+	common.ServerNames = splitAndTrimCSV(s.Key("server_names").String())
+	rawServerPorts := s.Key("server_ports").String()
+	if strings.TrimSpace(rawServerPorts) != "" {
+		common.ServerPorts = make([]int, 0)
+		for _, part := range splitAndTrimCSV(rawServerPorts) {
+			port, err := strconv.Atoi(part)
+			if err != nil {
+				return ClientCommonConf{}, fmt.Errorf("invalid server_ports entry %q: %w", part, err)
+			}
+			common.ServerPorts = append(common.ServerPorts, port)
+		}
+	}
+	if len(common.ServerNames) > 0 && len(common.ServerNames) != len(common.ServerAddrs) {
+		return ClientCommonConf{}, fmt.Errorf("server_names must have the same number of entries as server_addrs")
+	}
+	if len(common.ServerPorts) > 0 && len(common.ServerPorts) != len(common.ServerAddrs) {
+		return ClientCommonConf{}, fmt.Errorf("server_ports must have the same number of entries as server_addrs")
+	}
 
 	return common, nil
+}
+
+func splitAndTrimCSV(value string) []string {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	parts := strings.Split(value, ",")
+	result := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			result = append(result, part)
+		}
+	}
+	return result
 }
 
 // if len(startProxy) is 0, start all

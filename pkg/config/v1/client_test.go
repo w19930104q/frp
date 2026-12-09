@@ -34,6 +34,9 @@ func TestClientConfigComplete(t *testing.T) {
 	require.Equal(true, lo.FromPtr(c.Transport.TLS.Enable))
 	require.Equal(true, lo.FromPtr(c.Transport.TLS.DisableCustomTLSFirstByte))
 	require.NotEmpty(c.NatHoleSTUNServer)
+	require.Len(c.Servers, 1)
+	require.False(lo.FromPtr(c.ServerFailover.AutoSwitchBack))
+	require.EqualValues(10, c.ServerFailover.CheckInterval)
 }
 
 func TestAuthClientConfig_Complete(t *testing.T) {

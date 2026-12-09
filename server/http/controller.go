@@ -288,6 +288,7 @@ func buildClientInfoResp(info registry.ClientInfo) model.ClientInfoResp {
 		User:             info.User,
 		ClientID:         info.ClientID(),
 		RunID:            info.RunID,
+		ServerName:       info.ServerName,
 		Version:          info.Version,
 		WireProtocol:     info.WireProtocol,
 		Hostname:         info.Hostname,

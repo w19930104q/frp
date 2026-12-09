@@ -33,20 +33,20 @@ import (
 
 // Controller handles HTTP API requests for frpc.
 type Controller struct {
-	serverAddr string
-	manager    configmgmt.ConfigManager
+	serverAddrFunc func() string
+	manager        configmgmt.ConfigManager
 }
 
 // ControllerParams contains parameters for creating an APIController.
 type ControllerParams struct {
-	ServerAddr string
+	ServerAddr func() string
 	Manager    configmgmt.ConfigManager
 }
 
 func NewController(params ControllerParams) *Controller {
 	return &Controller{
-		serverAddr: params.ServerAddr,
-		manager:    params.Manager,
+		serverAddrFunc: params.ServerAddr,
+		manager:        params.Manager,
 	}
 }
 
@@ -152,7 +152,7 @@ func (c *Controller) buildProxyStatusResp(status *proxy.WorkingStatus) model.Pro
 	if status.Err == "" || status.Phase == proxy.ProxyPhaseRunning {
 		psr.RemoteAddr = status.RemoteAddr
 		if slices.Contains([]string{"tcp", "udp"}, status.Type) {
-			psr.RemoteAddr = c.serverAddr + psr.RemoteAddr
+			psr.RemoteAddr = c.serverAddrFunc() + psr.RemoteAddr
 		}
 	}
 

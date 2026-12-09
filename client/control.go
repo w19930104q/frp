@@ -39,6 +39,8 @@ type SessionContext struct {
 	// Unique ID obtained from frps.
 	// It should be attached to the login message when reconnecting.
 	RunID string
+	// Name of the frps endpoint that owns this session.
+	ServerName string
 	// Underlying control connection. Once conn is closed, the msgDispatcher and the entire Control will exit.
 	Conn *msg.Conn
 	// Auth runtime used for login, heartbeats, and encryption.

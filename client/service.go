@@ -119,6 +119,12 @@ type Service struct {
 	ctl *Control
 	// Uniq id got from frps, it will be attached to loginMsg.
 	runID string
+	// Ordered server endpoints. A single element preserves the old behavior.
+	serverEndpoints []serverEndpoint
+	activeServerMu  sync.Mutex
+	activeServer    int
+	switchMu        sync.Mutex
+	switchGen       atomic.Uint64
 
 	// Auth runtime and encryption materials
 	auth *auth.ClientAuth
@@ -189,6 +195,7 @@ func NewService(options ServiceOptions) (*Service, error) {
 	proxyCfgs, visitorCfgs = config.FilterClientConfigurers(options.Common, proxyCfgs, visitorCfgs)
 	proxyCfgs = config.CompleteProxyConfigurers(proxyCfgs)
 	visitorCfgs = config.CompleteVisitorConfigurers(visitorCfgs)
+	endpoints := buildServerEndpoints(options.Common)
 
 	// Create HTTP servers after all other fallible steps, rolling back the web
 	// listener if the metrics server cannot be created.
@@ -228,6 +235,8 @@ func NewService(options ServiceOptions) (*Service, error) {
 		proxyCfgs:        proxyCfgs,
 		visitorCfgs:      visitorCfgs,
 		clientSpec:       options.ClientSpec,
+		serverEndpoints:  endpoints,
+		activeServer:     0,
 		aggregator:       options.ConfigSourceAggregator,
 		configSource:     configSource,
 		storeSource:      storeSource,
@@ -307,17 +316,84 @@ func (svr *Service) Run(ctx context.Context) error {
 	}
 
 	// first login to frps
-	svr.loopLoginUntilSuccess(10*time.Second, lo.FromPtr(svr.common.LoginFailExit))
+	svr.loopLoginUntilSuccess(10*time.Second, lo.FromPtr(svr.common.LoginFailExit), 0)
 	if svr.ctl == nil {
 		cancelCause := cancelErr{}
 		_ = errors.As(context.Cause(svr.ctx), &cancelCause)
-		return fmt.Errorf("login to the server failed: %v. With loginFailExit enabled, no additional retries will be attempted", cancelCause.Err)
+		return fmt.Errorf("login to a frp server failed: %v. With loginFailExit enabled, no additional retries will be attempted", cancelCause.Err)
 	}
 
 	go svr.keepControllerWorking()
+	if svr.common.ServerFailover.AutoSwitchBack != nil && *svr.common.ServerFailover.AutoSwitchBack && len(svr.serverEndpoints) > 1 {
+		go svr.switchBackWorker()
+	}
 
 	<-svr.ctx.Done()
 	return nil
+}
+
+func (svr *Service) switchBackWorker() {
+	interval := time.Duration(svr.common.ServerFailover.CheckInterval) * time.Second
+	generation := uint64(0)
+	wait.Until(func() {
+		svr.activeServerMu.Lock()
+		active := svr.activeServer
+		svr.activeServerMu.Unlock()
+		if active == 0 || active >= len(svr.serverEndpoints) {
+			return
+		}
+
+		endpoint := svr.serverEndpoints[0]
+		dialer := &controlSessionDialer{
+			ctx:              svr.ctx,
+			common:           endpoint.common,
+			auth:             svr.auth,
+			clientSpec:       svr.clientSpec,
+			vnetController:   svr.vnetController,
+			serverName:       endpoint.name,
+			connectorCreator: svr.connectorCreator,
+		}
+		// Probe with an empty RunID. A probe never activates proxies, and must
+		// not be treated as a replacement for the live backup control session.
+		sessionCtx, err := dialer.Dial("")
+		if err != nil {
+			xlog.FromContextSafe(svr.ctx).Debugf("primary server [%s] is not ready: %v", endpoint.name, err)
+			return
+		}
+		_ = sessionCtx.Conn.Close()
+		_ = sessionCtx.Connector.Close()
+		generation = svr.switchGen.Load()
+		xlog.FromContextSafe(svr.ctx).Infof("primary server [%s] recovered; switching back", endpoint.name)
+		svr.switchToServer(0, generation)
+	}, interval, svr.ctx.Done())
+}
+
+func (svr *Service) switchToServer(index int, generation uint64) {
+	if index < 0 || index >= len(svr.serverEndpoints) {
+		return
+	}
+	svr.switchMu.Lock()
+	defer svr.switchMu.Unlock()
+	if svr.switchGen.Load() != generation {
+		return
+	}
+
+	svr.activeServerMu.Lock()
+	if svr.activeServer == index {
+		svr.activeServerMu.Unlock()
+		return
+	}
+	svr.activeServer = index
+	svr.activeServerMu.Unlock()
+	svr.switchGen.Add(1)
+
+	svr.ctlMu.RLock()
+	ctl := svr.ctl
+	svr.ctlMu.RUnlock()
+	if ctl != nil {
+		ctl.Close()
+		<-ctl.Done()
+	}
 }
 
 func (svr *Service) keepControllerWorking() {
@@ -338,7 +414,10 @@ func (svr *Service) keepControllerWorking() {
 	wait.BackoffUntil(func() (bool, error) {
 		// loopLoginUntilSuccess is another layer of loop that will continuously attempt to
 		// login to the server until successful.
-		svr.loopLoginUntilSuccess(20*time.Second, false)
+		svr.activeServerMu.Lock()
+		startIndex := svr.activeServer
+		svr.activeServerMu.Unlock()
+		svr.loopLoginUntilSuccess(20*time.Second, false, startIndex)
 		svr.ctlMu.RLock()
 		ctl := svr.ctl
 		svr.ctlMu.RUnlock()
@@ -362,69 +441,135 @@ func (svr *Service) keepControllerWorking() {
 	), true, svr.ctx.Done())
 }
 
-func (svr *Service) loopLoginUntilSuccess(maxInterval time.Duration, firstLoginExit bool) {
+func (svr *Service) loopLoginUntilSuccess(maxInterval time.Duration, firstLoginExit bool, startIndex int) {
 	xl := xlog.FromContextSafe(svr.ctx)
+	singleServerBackoff := wait.NewFastBackoffManager(wait.FastBackoffOptions{
+		Duration:    time.Second,
+		Factor:      2,
+		Jitter:      0.1,
+		MaxDuration: maxInterval,
+	})
+	multiServerBackoff := wait.NewFastBackoffManager(wait.FastBackoffOptions{
+		Duration:    50 * time.Millisecond,
+		Factor:      1.5,
+		Jitter:      0.1,
+		MaxDuration: 500 * time.Millisecond,
+	})
+	currentStartIndex := startIndex
 
 	loginFunc := func() (bool, error) {
-		xl.Infof("try to connect to server...")
-		dialer := &controlSessionDialer{
-			ctx:              svr.ctx,
-			common:           svr.common,
-			auth:             svr.auth,
-			clientSpec:       svr.clientSpec,
-			vnetController:   svr.vnetController,
-			connectorCreator: svr.connectorCreator,
+		svr.switchMu.Lock()
+		defer svr.switchMu.Unlock()
+		if svr.ctx.Err() != nil {
+			return true, nil
 		}
-		sessionCtx, err := dialer.Dial(svr.runID)
-		if err != nil {
-			xl.Warnf("connect to server error: %v", err)
-			if firstLoginExit {
-				svr.cancel(cancelErr{Err: err})
+
+		endpointCount := len(svr.serverEndpoints)
+		if endpointCount == 0 {
+			return false, errors.New("no frp server is configured")
+		}
+		for offset := 0; offset < endpointCount; offset++ {
+			index := (currentStartIndex + offset) % endpointCount
+			endpoint := svr.serverEndpoints[index]
+			xl.Infof("try to connect to server [%s]...", endpoint.name)
+			dialer := &controlSessionDialer{
+				ctx:              svr.ctx,
+				common:           endpoint.common,
+				auth:             svr.auth,
+				clientSpec:       svr.clientSpec,
+				vnetController:   svr.vnetController,
+				serverName:       endpoint.name,
+				connectorCreator: svr.connectorCreator,
 			}
-			return false, err
+			sessionCtx, err := dialer.Dial(svr.runID)
+			if err != nil {
+				xl.Warnf("connect to server [%s] error: %v", endpoint.name, err)
+				if firstLoginExit && endpointCount == 1 {
+					svr.cancel(cancelErr{Err: err})
+					return false, err
+				}
+				continue
+			}
+
+			svr.runID = sessionCtx.RunID
+			xl.AddPrefix(xlog.LogPrefix{Name: "runID", Value: svr.runID})
+			xl.Infof("login to server [%s] success, get run id [%s]", endpoint.name, svr.runID)
+
+			ctl, err := NewControl(svr.ctx, sessionCtx)
+			if err != nil {
+				sessionCtx.Conn.Close()
+				sessionCtx.Connector.Close()
+				xl.Errorf("new control error: %v", err)
+				return false, err
+			}
+			ctl.SetInWorkConnCallback(svr.handleWorkConnCb)
+
+			// An update must either precede this snapshot or apply to the published
+			// control. Keep dialing and login outside the reload transaction.
+			svr.reloadMu.Lock()
+			reloadLocked := true
+			unlockReload := func() {
+				if reloadLocked {
+					svr.reloadMu.Unlock()
+					reloadLocked = false
+				}
+			}
+			svr.cfgMu.RLock()
+			proxyCfgs := svr.proxyCfgs
+			visitorCfgs := svr.visitorCfgs
+			svr.cfgMu.RUnlock()
+
+			svr.ctlMu.Lock()
+			previous := svr.ctl
+			svr.ctl = ctl
+			svr.ctlMu.Unlock()
+			if previous != nil {
+				previous.Close()
+				<-previous.Done()
+			}
+
+			ctl.Run(proxyCfgs, visitorCfgs)
+			svr.activeServerMu.Lock()
+			svr.activeServer = index
+			svr.activeServerMu.Unlock()
+			svr.switchGen.Add(1)
+			unlockReload()
+			return true, nil
 		}
-
-		svr.runID = sessionCtx.RunID
-		xl.AddPrefix(xlog.LogPrefix{Name: "runID", Value: svr.runID})
-		xl.Infof("login to server success, get run id [%s]", svr.runID)
-
-		ctl, err := NewControl(svr.ctx, sessionCtx)
-		if err != nil {
-			sessionCtx.Conn.Close()
-			sessionCtx.Connector.Close()
-			xl.Errorf("new control error: %v", err)
-			return false, err
+		err := fmt.Errorf("all configured frp servers are unavailable")
+		if firstLoginExit && endpointCount == 1 {
+			svr.cancel(cancelErr{Err: err})
 		}
-		ctl.SetInWorkConnCallback(svr.handleWorkConnCb)
-
-		// An update must either precede this snapshot or apply to the published
-		// control. Keep dialing and login outside the reload transaction.
-		svr.reloadMu.Lock()
-		defer svr.reloadMu.Unlock()
-		svr.cfgMu.RLock()
-		proxyCfgs := svr.proxyCfgs
-		visitorCfgs := svr.visitorCfgs
-		svr.cfgMu.RUnlock()
-
-		ctl.Run(proxyCfgs, visitorCfgs)
-		// close and replace previous control
-		svr.ctlMu.Lock()
-		if svr.ctl != nil {
-			svr.ctl.Close()
+		if endpointCount > 1 {
+			delay := multiServerBackoff.Backoff(time.Duration(0), true)
+			select {
+			case <-time.After(delay):
+			case <-svr.ctx.Done():
+				return true, nil
+			}
 		}
-		svr.ctl = ctl
-		svr.ctlMu.Unlock()
-		return true, nil
+		return false, err
 	}
 
-	// try to reconnect to server until success
-	wait.BackoffUntil(loginFunc, wait.NewFastBackoffManager(
-		wait.FastBackoffOptions{
-			Duration:    time.Second,
-			Factor:      2,
-			Jitter:      0.1,
-			MaxDuration: maxInterval,
-		}), true, svr.ctx.Done())
+	if len(svr.serverEndpoints) <= 1 {
+		// Preserve the existing single-server retry schedule.
+		wait.BackoffUntil(loginFunc, singleServerBackoff, true, svr.ctx.Done())
+		return
+	}
+
+	for svr.ctx.Err() == nil {
+		done, err := loginFunc()
+		if done {
+			return
+		}
+		_ = err
+		// loginFunc already applied the multi-server delay. Retry from the
+		// active priority so a recovered server can be retried without waiting
+		// for a full pass through all lower-priority servers.
+		svr.activeServerMu.Lock()
+		currentStartIndex = svr.activeServer
+		svr.activeServerMu.Unlock()
+	}
 }
 
 func (svr *Service) UpdateAllConfigurer(proxyCfgs []v1.ProxyConfigurer, visitorCfgs []v1.VisitorConfigurer) error {
@@ -478,14 +623,40 @@ func (svr *Service) updateConfigSourceLocked(
 
 	// Non-atomic update semantics: source has been updated at this point.
 	// Even if reload fails below, keep this common config for subsequent reloads.
+	endpoints := buildServerEndpoints(common)
 	svr.cfgMu.Lock()
 	svr.reloadCommon = common
 	svr.cfgMu.Unlock()
+	svr.setServerEndpoints(endpoints)
 
 	if err := svr.reloadConfigFromSourcesLocked(); err != nil {
 		return err
 	}
 	return nil
+}
+
+func (svr *Service) setServerEndpoints(endpoints []serverEndpoint) {
+	svr.activeServerMu.Lock()
+	defer svr.activeServerMu.Unlock()
+	svr.serverEndpoints = endpoints
+	if svr.activeServer >= len(endpoints) {
+		svr.activeServer = 0
+	}
+}
+
+func (svr *Service) currentServerAddr() string {
+	svr.ctlMu.RLock()
+	ctl := svr.ctl
+	svr.ctlMu.RUnlock()
+	if ctl != nil {
+		return ctl.sessionCtx.Common.ServerAddr
+	}
+	svr.activeServerMu.Lock()
+	defer svr.activeServerMu.Unlock()
+	if len(svr.serverEndpoints) > 0 && svr.activeServer < len(svr.serverEndpoints) {
+		return svr.serverEndpoints[svr.activeServer].common.ServerAddr
+	}
+	return svr.common.ServerAddr
 }
 
 func (svr *Service) Close() {

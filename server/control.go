@@ -206,6 +206,7 @@ func (cm *ControlManager) Activate(ctl *Control) (bool, error) {
 		ctl.runID,
 		loginMsg.Hostname,
 		loginMsg.Version,
+		loginMsg.ServerName,
 		remoteAddr,
 		ctl.sessionCtx.WireProtocol,
 		uint64(entry.id),

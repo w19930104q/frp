@@ -86,6 +86,12 @@ func newTestControlSessionDialer(t *testing.T, protocol string, connector Connec
 	}
 }
 
+func newTestControlSessionDialerWithServer(t *testing.T, protocol string, connector Connector, serverName string) *controlSessionDialer {
+	dialer := newTestControlSessionDialer(t, protocol, connector, nil)
+	dialer.serverName = serverName
+	return dialer
+}
+
 func TestControlSessionDialerDialV1(t *testing.T) {
 	clientRaw, serverRaw := net.Pipe()
 	defer serverRaw.Close()
@@ -103,6 +109,10 @@ func TestControlSessionDialerDialV1(t *testing.T) {
 			serverErrCh <- fmt.Errorf("unexpected previous run id: %s", loginMsg.RunID)
 			return
 		}
+		if loginMsg.ServerName != "primary" {
+			serverErrCh <- fmt.Errorf("unexpected server name: %s", loginMsg.ServerName)
+			return
+		}
 		if loginMsg.User != "test-user" {
 			serverErrCh <- fmt.Errorf("unexpected user: %s", loginMsg.User)
 			return
@@ -110,13 +120,14 @@ func TestControlSessionDialerDialV1(t *testing.T) {
 		serverErrCh <- rw.WriteMsg(&msg.LoginResp{RunID: "run-v1"})
 	}()
 
-	dialer := newTestControlSessionDialer(t, wire.ProtocolV1, connector, nil)
+	dialer := newTestControlSessionDialerWithServer(t, wire.ProtocolV1, connector, "primary")
 	sessionCtx, err := dialer.Dial("previous-run-id")
 	require.NoError(t, err)
 	defer sessionCtx.Conn.Close()
 	defer sessionCtx.Connector.Close()
 
 	require.Equal(t, "run-v1", sessionCtx.RunID)
+	require.Equal(t, "primary", sessionCtx.ServerName)
 	require.Empty(t, sessionCtx.UDPPacketCodec)
 	require.NotNil(t, sessionCtx.Conn)
 	require.NotNil(t, sessionCtx.Connector)

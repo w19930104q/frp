@@ -6,6 +6,7 @@ export class Client {
   user: string
   clientID: string
   runID: string
+  serverName: string
   version: string
   wireProtocol: string
   hostname: string
@@ -21,6 +22,7 @@ export class Client {
     this.user = data.user
     this.clientID = data.clientID
     this.runID = data.runID
+    this.serverName = data.serverName || ''
     this.version = data.version || ''
     this.wireProtocol = data.wireProtocol || ''
     this.hostname = data.hostname
@@ -48,6 +50,11 @@ export class Client {
   get wireProtocolLabel(): string {
     if (!this.wireProtocol) return ''
     return `Protocol ${this.wireProtocol}`
+  }
+
+  get serverLabel(): string {
+    if (!this.serverName) return ''
+    return `Server ${this.serverName}`
   }
 
   get firstConnectedAgo(): string {

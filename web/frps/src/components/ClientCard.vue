@@ -19,6 +19,9 @@
         <el-tag v-if="client.wireProtocolLabel" size="small" type="info">
           {{ client.wireProtocolLabel }}
         </el-tag>
+        <el-tag v-if="client.serverLabel" size="small" type="warning">
+          {{ client.serverLabel }}
+        </el-tag>
       </div>
 
       <div class="card-meta">

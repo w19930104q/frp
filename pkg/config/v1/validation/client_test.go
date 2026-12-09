@@ -81,6 +81,65 @@ func TestValidateClientFeatureGates(t *testing.T) {
 	}
 }
 
+func TestValidateClientServerEndpoints(t *testing.T) {
+	tests := []struct {
+		name    string
+		modify  func(*v1.ClientCommonConfig)
+		wantErr string
+	}{
+		{
+			name: "multiple servers",
+			modify: func(c *v1.ClientCommonConfig) {
+				c.Servers = []v1.ClientServerEndpoint{
+					{Name: "primary", Addr: "10.0.0.1", Port: 7000},
+					{Name: "backup", Addr: "10.0.0.2", Port: 7000},
+				}
+			},
+		},
+		{
+			name: "empty address",
+			modify: func(c *v1.ClientCommonConfig) {
+				c.Servers = []v1.ClientServerEndpoint{{Name: "primary", Port: 7000}}
+			},
+			wantErr: "addr cannot be empty",
+		},
+		{
+			name: "invalid port",
+			modify: func(c *v1.ClientCommonConfig) {
+				c.Servers = []v1.ClientServerEndpoint{{Name: "primary", Addr: "10.0.0.1", Port: 70000}}
+			},
+			wantErr: "port must be between 1 and 65535",
+		},
+		{
+			name: "duplicate names",
+			modify: func(c *v1.ClientCommonConfig) {
+				c.Servers = []v1.ClientServerEndpoint{
+					{Name: "same", Addr: "10.0.0.1", Port: 7000},
+					{Name: "same", Addr: "10.0.0.2", Port: 7000},
+				}
+			},
+			wantErr: "duplicate frp server name",
+		},
+	}
+
+	validator := NewConfigValidator(nil)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := &v1.ClientCommonConfig{}
+			require.NoError(t, cfg.Complete())
+			if tt.modify != nil {
+				tt.modify(cfg)
+			}
+			_, err := validator.ValidateClientCommonConfig(cfg)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
 func TestGetClientConfigRequirements(t *testing.T) {
 	virtualNetProxy := &v1.STCPProxyConfig{
 		ProxyBaseConfig: v1.ProxyBaseConfig{

@@ -32,6 +32,7 @@ type ClientInfo struct {
 	Hostname         string
 	IP               string
 	Version          string
+	ServerName       string
 	WireProtocol     string
 	FirstConnectedAt time.Time
 	LastConnectedAt  time.Time
@@ -65,14 +66,14 @@ func newClientRegistryWithClock(clk clock.PassiveClock) *ClientRegistry {
 
 // Register stores/updates metadata for a client and returns the registry key plus whether it conflicts with an online client.
 func (cr *ClientRegistry) Register(user, rawClientID, runID, hostname, version, remoteAddr, wireProtocol string) (key string, conflict bool) {
-	return cr.RegisterWithControlID(user, rawClientID, runID, hostname, version, remoteAddr, wireProtocol, 0)
+	return cr.RegisterWithControlID(user, rawClientID, runID, hostname, version, "", remoteAddr, wireProtocol, 0)
 }
 
 // RegisterWithControlID is the generation-aware form used by ControlManager.
 // A control ID is process-local and prevents an older control generation from
 // changing the registry entry now owned by a newer generation with the same run ID.
 func (cr *ClientRegistry) RegisterWithControlID(
-	user, rawClientID, runID, hostname, version, remoteAddr, wireProtocol string,
+	user, rawClientID, runID, hostname, version, serverName, remoteAddr, wireProtocol string,
 	controlID uint64,
 ) (key string, conflict bool) {
 	if runID == "" {
@@ -122,6 +123,7 @@ func (cr *ClientRegistry) RegisterWithControlID(
 	info.Hostname = hostname
 	info.IP = remoteAddr
 	info.Version = version
+	info.ServerName = serverName
 	info.WireProtocol = wireProtocol
 	if info.FirstConnectedAt.IsZero() {
 		info.FirstConnectedAt = now

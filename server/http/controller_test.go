@@ -79,6 +79,7 @@ func TestBuildClientInfoRespIncludesWireProtocol(t *testing.T) {
 		User:             "user",
 		RawClientID:      "client",
 		RunID:            "run-id",
+		ServerName:       "backup",
 		Version:          "1.0.0",
 		WireProtocol:     wire.ProtocolV2,
 		Hostname:         "host",
@@ -91,5 +92,8 @@ func TestBuildClientInfoRespIncludesWireProtocol(t *testing.T) {
 	resp := buildClientInfoResp(info)
 	if resp.WireProtocol != wire.ProtocolV2 {
 		t.Fatalf("wire protocol mismatch, want %q got %q", wire.ProtocolV2, resp.WireProtocol)
+	}
+	if resp.ServerName != "backup" {
+		t.Fatalf("server name mismatch, want backup got %q", resp.ServerName)
 	}
 }

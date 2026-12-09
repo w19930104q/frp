@@ -11,6 +11,21 @@ user = "your_name"
 serverAddr = "0.0.0.0"
 serverPort = 7000
 
+# Multiple servers are tried in order. With only serverAddr configured, frpc keeps its single-server behavior.
+# When the active server is unavailable, frpc switches to the next healthy server and restarts all proxies there.
+# autoSwitchBack defaults to false so a recovered primary does not cause repeated switching.
+# [[servers]]
+# name = "primary"
+# addr = "primary.example.com"
+# port = 7000
+# [[servers]]
+# name = "backup"
+# addr = "backup.example.com"
+# port = 7000
+# [serverFailover]
+# autoSwitchBack = false
+# checkInterval = 10
+
 # STUN server to help penetrate NAT hole.
 # natHoleStunServer = "stun.easyvoip.com:3478"
 

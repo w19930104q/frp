@@ -3,6 +3,7 @@ export interface ClientInfoData {
   user: string
   clientID: string
   runID: string
+  serverName?: string
   version?: string
   wireProtocol?: string
   hostname: string

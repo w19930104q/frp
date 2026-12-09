@@ -35,6 +35,7 @@ func (v *ConfigValidator) ValidateClientCommonConfig(c *v1.ClientCommonConfig) (
 
 	validators := []func() (Warning, error){
 		func() (Warning, error) { return validateFeatureGates(c) },
+		func() (Warning, error) { return nil, validateClientServerEndpoints(c) },
 		func() (Warning, error) { return v.validateAuthConfig(&c.Auth) },
 		func() (Warning, error) { return nil, validateLogConfig(&c.Log) },
 		func() (Warning, error) { return nil, validateWebServerConfig(&c.WebServer) },
@@ -49,6 +50,33 @@ func (v *ConfigValidator) ValidateClientCommonConfig(c *v1.ClientCommonConfig) (
 		errs = AppendError(errs, err)
 	}
 	return warnings, errs
+}
+
+func validateClientServerEndpoints(c *v1.ClientCommonConfig) error {
+	if len(c.Servers) == 0 {
+		return fmt.Errorf("at least one frp server is required")
+	}
+
+	names := make(map[string]struct{}, len(c.Servers))
+	for i, server := range c.Servers {
+		if server.Addr == "" {
+			return fmt.Errorf("servers[%d].addr cannot be empty", i)
+		}
+		if server.Port <= 0 || server.Port > 65535 {
+			return fmt.Errorf("servers[%d].port must be between 1 and 65535", i)
+		}
+		if _, exists := names[server.Name]; exists {
+			return fmt.Errorf("duplicate frp server name %q", server.Name)
+		}
+		names[server.Name] = struct{}{}
+	}
+	if c.ServerFailover.CheckInterval <= 0 {
+		return fmt.Errorf("serverFailover.checkInterval must be greater than zero")
+	}
+	if c.ServerFailover.CheckInterval > 3600 {
+		return fmt.Errorf("serverFailover.checkInterval cannot be greater than 3600 seconds")
+	}
+	return nil
 }
 
 func validateFeatureGates(c *v1.ClientCommonConfig) (Warning, error) {

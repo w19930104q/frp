@@ -192,6 +192,37 @@ Note that the `localPort` (listened on the client) and `remotePort` (exposed on 
 
   `ssh -oPort=6000 test@x.x.x.x`
 
+### Connect to multiple frp servers with failover
+
+A client can list servers in priority order. When the active server disconnects, frpc tries the next healthy server and starts the same proxies there. Only one control connection and one set of proxies is active at a time.
+
+```toml
+# frpc.toml
+[[servers]]
+name = "primary"
+addr = "primary.example.com"
+port = 7000
+
+[[servers]]
+name = "backup"
+addr = "backup.example.com"
+port = 7000
+
+[serverFailover]
+# false keeps the client on backup after primary recovers, avoiding repeated switching.
+autoSwitchBack = false
+checkInterval = 10
+
+[[proxies]]
+name = "ssh"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 22
+remotePort = 6000
+```
+
+Set `autoSwitchBack = true` to probe the primary periodically and move back after it recovers. The frps dashboard exposes the active server name for each connected client.
+
 ### Multiple SSH services sharing the same port
 
 This example implements multiple SSH services exposed through the same port using a proxy of type tcpmux. Similarly, as long as the client supports the HTTP Connect proxy connection method, port reuse can be achieved in this way.
