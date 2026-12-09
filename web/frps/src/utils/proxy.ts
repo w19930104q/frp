@@ -5,6 +5,7 @@ class BaseProxy {
   encryption: boolean
   compression: boolean
   conns: number
+  maxConns: number
   trafficIn: number
   trafficOut: number
   lastStartTime: string
@@ -41,6 +42,7 @@ class BaseProxy {
     this.compression =
       proxyStats.conf?.transport?.useCompression || this.compression
     this.conns = proxyStats.curConns
+    this.maxConns = proxyStats.conf?.maxConns ?? 0
     this.trafficIn = proxyStats.todayTrafficIn
     this.trafficOut = proxyStats.todayTrafficOut
     this.lastStartTime = proxyStats.lastStartTime

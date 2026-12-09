@@ -16,7 +16,7 @@
           </span>
           <span class="meta-item">
             <span class="meta-label">Connections:</span>
-            <span class="meta-value">{{ proxy.conns }}</span>
+            <span class="meta-value">{{ formatConnections(proxy) }}</span>
           </span>
           <span class="meta-item" v-if="proxy.clientID">
             <span class="meta-label">Client:</span>
@@ -74,6 +74,12 @@ const proxyLink = computed(() => {
   }
   return base
 })
+
+const formatConnections = (proxy: BaseProxy): string => {
+  return proxy.maxConns > 0
+    ? `${proxy.conns}/${proxy.maxConns}`
+    : `${proxy.conns}`
+}
 </script>
 
 <style scoped>

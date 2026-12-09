@@ -85,6 +85,7 @@ frp also offers a P2P connect mode.
     * [Port Reuse](#port-reuse)
     * [Bandwidth Limit](#bandwidth-limit)
         * [For Each Proxy](#for-each-proxy)
+    * [Maximum Connections Per Proxy](#maximum-connections-per-proxy)
     * [TCP Stream Multiplexing](#tcp-stream-multiplexing)
     * [Support KCP Protocol](#support-kcp-protocol)
     * [Support QUIC Protocol](#support-quic-protocol)
@@ -892,6 +893,23 @@ transport.bandwidthLimit = "1MB"
 Set `transport.bandwidthLimit` in each proxy's configure to enable this feature. Supported units are `MB` and `KB`.
 
 Set `transport.bandwidthLimitMode` to `client` or `server` to limit bandwidth on the client or server side. Default is `client`.
+
+### Maximum Connections Per Proxy
+
+Set `maxConns` on a proxy to cap the number of concurrent user connections handled by frps. The same counter is shared by the TCP, UDP, and HTTP paths of that proxy. `0` (the default) means no limit.
+
+```toml
+# frpc.toml
+
+[[proxies]]
+name = "web"
+type = "http"
+localPort = 8080
+customDomains = ["example.com"]
+maxConns = 100
+```
+
+When the limit is reached, new connections are rejected immediately. TCP-like connections are closed, HTTP requests receive `503 Service Unavailable`, and new UDP source sessions are dropped. Slots are released when connections end; UDP source sessions are reclaimed after a short idle timeout because UDP has no explicit close event. The server dashboard and `/api/v2/proxies` report the current count in `status.curConns`.
 
 ### TCP Stream Multiplexing
 

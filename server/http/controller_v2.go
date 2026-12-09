@@ -538,10 +538,12 @@ func (c *Controller) buildV2ClientStatus(info registry.ClientInfo) model.V2Clien
 func (c *Controller) buildV2ProxyResp(ps *mem.ProxyStats) model.V2ProxyResp {
 	state := "offline"
 	var cfg v1.ProxyConfigurer
+	activeConns := ps.CurConns
 	if c.pxyManager != nil {
 		if pxy, ok := c.pxyManager.GetByName(ps.Name); ok {
 			state = "online"
 			cfg = pxy.GetConfigurer()
+			activeConns = proxyCurrentConns(pxy, ps.CurConns)
 		}
 	}
 
@@ -554,7 +556,7 @@ func (c *Controller) buildV2ProxyResp(ps *mem.ProxyStats) model.V2ProxyResp {
 			State:           state,
 			TodayTrafficIn:  ps.TodayTrafficIn,
 			TodayTrafficOut: ps.TodayTrafficOut,
-			CurConns:        ps.CurConns,
+			CurConns:        activeConns,
 			LastStartAt:     ps.LastStartAt,
 			LastCloseAt:     ps.LastCloseAt,
 		},
@@ -634,6 +636,7 @@ func buildV2ProxyBaseSpec(base *v1.ProxyBaseConfig) model.V2ProxyBaseSpec {
 	return model.V2ProxyBaseSpec{
 		Annotations: maps.Clone(base.Annotations),
 		Metadatas:   maps.Clone(base.Metadatas),
+		MaxConns:    base.MaxConns,
 		Transport: &model.V2ProxyTransportSpec{
 			UseEncryption:      base.Transport.UseEncryption,
 			UseCompression:     base.Transport.UseCompression,

@@ -44,6 +44,17 @@ type ProxyManager interface {
 	GetByName(name string) (proxy.Proxy, bool)
 }
 
+type activeConnProvider interface {
+	GetActiveConns() int64
+}
+
+func proxyCurrentConns(pxy proxy.Proxy, fallback int64) int64 {
+	if provider, ok := pxy.(activeConnProvider); ok {
+		return provider.GetActiveConns()
+	}
+	return fallback
+}
+
 func NewController(
 	serverCfg *v1.ServerConfig,
 	clientRegistry *registry.ClientRegistry,
@@ -205,7 +216,6 @@ func (c *Controller) APIProxyByName(ctx *httppkg.Context) (any, error) {
 		ClientID:        ps.ClientID,
 		TodayTrafficIn:  ps.TodayTrafficIn,
 		TodayTrafficOut: ps.TodayTrafficOut,
-		CurConns:        ps.CurConns,
 		LastStartTime:   ps.LastStartTime,
 		LastCloseTime:   ps.LastCloseTime,
 	}
@@ -213,8 +223,10 @@ func (c *Controller) APIProxyByName(ctx *httppkg.Context) (any, error) {
 	if pxy, ok := c.pxyManager.GetByName(name); ok {
 		proxyInfo.Conf = getConfFromConfigurer(pxy.GetConfigurer())
 		proxyInfo.Status = "online"
+		proxyInfo.CurConns = proxyCurrentConns(pxy, ps.CurConns)
 	} else {
 		proxyInfo.Status = "offline"
+		proxyInfo.CurConns = ps.CurConns
 	}
 
 	return proxyInfo, nil
@@ -242,13 +254,14 @@ func (c *Controller) getProxyStatsByType(proxyType string) (proxyInfos []*model.
 		if pxy, ok := c.pxyManager.GetByName(ps.Name); ok {
 			proxyInfo.Conf = getConfFromConfigurer(pxy.GetConfigurer())
 			proxyInfo.Status = "online"
+			proxyInfo.CurConns = proxyCurrentConns(pxy, ps.CurConns)
 		} else {
 			proxyInfo.Status = "offline"
+			proxyInfo.CurConns = ps.CurConns
 		}
 		proxyInfo.Name = ps.Name
 		proxyInfo.TodayTrafficIn = ps.TodayTrafficIn
 		proxyInfo.TodayTrafficOut = ps.TodayTrafficOut
-		proxyInfo.CurConns = ps.CurConns
 		proxyInfo.LastStartTime = ps.LastStartTime
 		proxyInfo.LastCloseTime = ps.LastCloseTime
 		proxyInfos = append(proxyInfos, proxyInfo)
@@ -268,12 +281,13 @@ func (c *Controller) getProxyStatsByTypeAndName(proxyType string, proxyName stri
 		if pxy, ok := c.pxyManager.GetByName(proxyName); ok {
 			proxyInfo.Conf = getConfFromConfigurer(pxy.GetConfigurer())
 			proxyInfo.Status = "online"
+			proxyInfo.CurConns = proxyCurrentConns(pxy, ps.CurConns)
 		} else {
 			proxyInfo.Status = "offline"
+			proxyInfo.CurConns = ps.CurConns
 		}
 		proxyInfo.TodayTrafficIn = ps.TodayTrafficIn
 		proxyInfo.TodayTrafficOut = ps.TodayTrafficOut
-		proxyInfo.CurConns = ps.CurConns
 		proxyInfo.LastStartTime = ps.LastStartTime
 		proxyInfo.LastCloseTime = ps.LastCloseTime
 		code = 200

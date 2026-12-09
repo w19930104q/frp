@@ -28,6 +28,9 @@ func validateProxyBaseConfigForClient(c *v1.ProxyBaseConfig) error {
 	if c.Name == "" {
 		return errors.New("name should not be empty")
 	}
+	if c.MaxConns < 0 {
+		return errors.New("maxConns must be a non-negative integer")
+	}
 
 	if err := ValidateAnnotations(c.Annotations); err != nil {
 		return err
@@ -64,6 +67,9 @@ func validateProxyBaseConfigForClient(c *v1.ProxyBaseConfig) error {
 }
 
 func validateProxyBaseConfigForServer(c *v1.ProxyBaseConfig) error {
+	if c.MaxConns < 0 {
+		return errors.New("maxConns must be a non-negative integer")
+	}
 	if err := ValidateAnnotations(c.Annotations); err != nil {
 		return err
 	}

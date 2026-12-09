@@ -148,10 +148,13 @@ serverPort = 7000
 name = "test"
 type = "tcp"
 remotePort = 6000
+maxConns = 4
 `
 	clientCfg := v1.ClientConfig{}
 	err := LoadConfigure([]byte(proxyStr), &clientCfg, true)
 	require.NoError(err)
+	require.Len(clientCfg.Proxies, 1)
+	require.Equal(4, clientCfg.Proxies[0].GetBaseConfig().MaxConns)
 
 	proxyStr += `unknown = "unknown"`
 	err = LoadConfigure([]byte(proxyStr), &clientCfg, true)

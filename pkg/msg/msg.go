@@ -102,6 +102,7 @@ type LoginResp struct {
 type NewProxy struct {
 	ProxyName          string            `json:"proxy_name,omitempty"`
 	ProxyType          string            `json:"proxy_type,omitempty"`
+	MaxConns           int               `json:"max_conns,omitempty"`
 	UseEncryption      bool              `json:"use_encryption,omitempty"`
 	UseCompression     bool              `json:"use_compression,omitempty"`
 	BandwidthLimit     string            `json:"bandwidth_limit,omitempty"`

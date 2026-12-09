@@ -61,6 +61,8 @@ type UDPProxy struct {
 	checkCloseCh chan int
 
 	isClosed bool
+
+	udpSessions *udpSessionTracker
 }
 
 func NewUDPProxy(baseProxy *BaseProxy) Proxy {
@@ -106,6 +108,9 @@ func (pxy *UDPProxy) Run() (remoteAddr string, err error) {
 	pxy.sendCh = make(chan *msg.UDPPacket, 1024)
 	pxy.readCh = make(chan *msg.UDPPacket, 1024)
 	pxy.checkCloseCh = make(chan int)
+	if pxy.connGate != nil && pxy.connGate.Limit() > 0 {
+		pxy.udpSessions = newUDPSessionTracker(pxy.connGate, xl, pxy.GetName(), pxy.cfg.GetBaseConfig().Type)
+	}
 
 	// read message from workConn, if it returns any error, notify proxy to start a new workConn
 	workConnReaderFn := func(payloadConn *msg.Conn) {
@@ -245,7 +250,7 @@ func (pxy *UDPProxy) Run() (remoteAddr string, err error) {
 	// Response will be wrapped to be forwarded by work connection to server.
 	// Close readCh and sendCh at the end.
 	go func() {
-		udp.ForwardUserConn(udpConn, pxy.readCh, pxy.sendCh, int(pxy.serverCfg.UDPPacketSize))
+		udp.ForwardUserConnWithObserver(udpConn, pxy.readCh, pxy.sendCh, int(pxy.serverCfg.UDPPacketSize), pxy.udpSessions)
 		pxy.Close()
 	}()
 	return remoteAddr, nil
@@ -258,6 +263,9 @@ func (pxy *UDPProxy) Close() {
 		pxy.isClosed = true
 
 		pxy.BaseProxy.Close()
+		if pxy.udpSessions != nil {
+			pxy.udpSessions.Close()
+		}
 		if pxy.workConn != nil {
 			pxy.workConn.Close()
 		}

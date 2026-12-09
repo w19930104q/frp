@@ -81,7 +81,7 @@
           </div>
           <div class="stats-item">
             <span class="stats-label">Connections</span>
-            <span class="stats-value">{{ proxy.conns }}</span>
+            <span class="stats-value">{{ formatConnections(proxy) }}</span>
           </div>
           <div class="stats-item">
             <span class="stats-label">Traffic</span>
@@ -119,6 +119,16 @@
                 <span class="config-item-value">{{
                   proxy.compression ? 'Enabled' : 'Disabled'
                 }}</span>
+              </div>
+            </div>
+
+            <div v-if="proxy.maxConns > 0" class="config-item-card">
+              <div class="config-item-icon connections">
+                <el-icon><Connection /></el-icon>
+              </div>
+              <div class="config-item-content">
+                <span class="config-item-label">Max Connections</span>
+                <span class="config-item-value">{{ proxy.maxConns }}</span>
               </div>
             </div>
 
@@ -267,6 +277,12 @@ const fromClient = computed(() => {
 })
 const proxy = ref<BaseProxy | null>(null)
 const loading = ref(true)
+
+const formatConnections = (proxy: BaseProxy): string => {
+  return proxy.maxConns > 0
+    ? `${proxy.conns}/${proxy.maxConns}`
+    : `${proxy.conns}`
+}
 
 const goBack = () => {
   if (window.history.length > 1) {
@@ -665,6 +681,11 @@ html.dark .status-badge.online {
   color: #22c55e;
 }
 
+.config-item-icon.connections {
+  background: rgba(59, 130, 246, 0.1);
+  color: #3b82f6;
+}
+
 .config-item-icon.domains {
   background: rgba(168, 85, 247, 0.1);
   color: #a855f7;
@@ -706,7 +727,8 @@ html.dark .config-item-icon.subdomain {
 }
 
 html.dark .config-item-icon.locations,
-html.dark .config-item-icon.multiplexer {
+html.dark .config-item-icon.multiplexer,
+html.dark .config-item-icon.connections {
   background: rgba(59, 130, 246, 0.15);
 }
 

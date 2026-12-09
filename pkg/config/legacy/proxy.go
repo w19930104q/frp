@@ -165,6 +165,9 @@ type BaseProxyConf struct {
 	// GroupKey specifies a group key, which should be the same among proxies
 	// of the same group. By default, this value is "".
 	GroupKey string `ini:"group_key" json:"group_key"`
+	// MaxConns specifies the maximum number of concurrent user connections
+	// for this proxy. 0 means no limit.
+	MaxConns int `ini:"max_conns" json:"max_conns"`
 
 	// ProxyProtocolVersion specifies which protocol version to use. Valid
 	// values include "v1", "v2", and "". If the value is "", a protocol

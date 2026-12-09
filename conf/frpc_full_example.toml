@@ -215,6 +215,10 @@ transport.bandwidthLimitMode = "client"
 transport.useEncryption = false
 # If true, traffic will be compressed
 transport.useCompression = false
+# Maximum number of concurrent connections for this proxy. TCP, UDP, and HTTP
+# connections share the same limit. 0 means no limit. New connections over the
+# limit are rejected immediately on frps.
+# maxConns = 100
 # Remote port listen by frps
 remotePort = 6001
 # frps will load balancing connections for proxies in same group

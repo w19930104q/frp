@@ -37,6 +37,7 @@ export interface ProxyV2Info {
 export interface ProxyV2BaseSpec {
   annotations?: Record<string, string>
   metadatas?: Record<string, string>
+  maxConns?: number
   transport?: {
     useEncryption: boolean
     useCompression: boolean

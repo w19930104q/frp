@@ -119,6 +119,11 @@ func (c DomainConfig) Clone() DomainConfig {
 type ProxyBaseConfig struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
+	// MaxConns specifies the maximum number of concurrent user connections
+	// allowed for this proxy. TCP, UDP, and HTTP connections served by the
+	// same proxy share this limit. A value of 0 means no limit. Connections
+	// beyond the limit are rejected immediately instead of waiting.
+	MaxConns int `json:"maxConns,omitempty"`
 	// Enabled controls whether this proxy is enabled. nil or true means enabled, false means disabled.
 	// This allows individual control over each proxy, complementing the global "start" field.
 	Enabled     *bool             `json:"enabled,omitempty"`
@@ -163,6 +168,7 @@ func (c *ProxyBaseConfig) Complete() {
 func (c *ProxyBaseConfig) MarshalToMsg(m *msg.NewProxy) {
 	m.ProxyName = c.Name
 	m.ProxyType = c.Type
+	m.MaxConns = c.MaxConns
 	m.UseEncryption = c.Transport.UseEncryption
 	m.UseCompression = c.Transport.UseCompression
 	m.BandwidthLimit = c.Transport.BandwidthLimit.String()
@@ -179,6 +185,7 @@ func (c *ProxyBaseConfig) MarshalToMsg(m *msg.NewProxy) {
 func (c *ProxyBaseConfig) UnmarshalFromMsg(m *msg.NewProxy) {
 	c.Name = m.ProxyName
 	c.Type = m.ProxyType
+	c.MaxConns = m.MaxConns
 	c.Transport.UseEncryption = m.UseEncryption
 	c.Transport.UseCompression = m.UseCompression
 	if m.BandwidthLimit != "" {

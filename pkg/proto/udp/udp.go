@@ -40,7 +40,24 @@ func GetContent(m *msg.UDPPacket) (buf []byte, err error) {
 	return m.Content, nil
 }
 
+// UserPacketObserver observes a new UDP packet source before the packet is
+// forwarded. Returning false rejects that packet source without blocking the
+// read loop.
+type UserPacketObserver interface {
+	ObserveUserPacket(remoteAddr *net.UDPAddr) bool
+}
+
 func ForwardUserConn(udpConn *net.UDPConn, readCh <-chan *msg.UDPPacket, sendCh chan<- *msg.UDPPacket, bufSize int) {
+	ForwardUserConnWithObserver(udpConn, readCh, sendCh, bufSize, nil)
+}
+
+func ForwardUserConnWithObserver(
+	udpConn *net.UDPConn,
+	readCh <-chan *msg.UDPPacket,
+	sendCh chan<- *msg.UDPPacket,
+	bufSize int,
+	observer UserPacketObserver,
+) {
 	// read
 	go func() {
 		for udpMsg := range readCh {
@@ -59,6 +76,9 @@ func ForwardUserConn(udpConn *net.UDPConn, readCh <-chan *msg.UDPPacket, sendCh 
 		n, remoteAddr, err := udpConn.ReadFromUDP(buf)
 		if err != nil {
 			return
+		}
+		if observer != nil && !observer.ObserveUserPacket(remoteAddr) {
+			continue
 		}
 		// NewUDPPacket copies buf[:n], so the read buffer can be reused
 		udpMsg := NewUDPPacket(buf[:n], nil, remoteAddr)

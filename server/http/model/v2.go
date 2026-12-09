@@ -97,6 +97,7 @@ type V2ProxySpec struct {
 type V2ProxyBaseSpec struct {
 	Annotations  map[string]string        `json:"annotations,omitempty"`
 	Metadatas    map[string]string        `json:"metadatas,omitempty"`
+	MaxConns     int                      `json:"maxConns,omitempty"`
 	Transport    *V2ProxyTransportSpec    `json:"transport,omitempty"`
 	LoadBalancer *V2ProxyLoadBalancerSpec `json:"loadBalancer,omitempty"`
 }

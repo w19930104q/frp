@@ -33,6 +33,7 @@ import (
 	"github.com/fatedier/frp/pkg/msg"
 	plugin "github.com/fatedier/frp/pkg/plugin/server"
 	"github.com/fatedier/frp/pkg/proto/wire"
+	"github.com/fatedier/frp/pkg/util/connlimit"
 	"github.com/fatedier/frp/pkg/util/limit"
 	netpkg "github.com/fatedier/frp/pkg/util/net"
 	"github.com/fatedier/frp/pkg/util/xlog"
@@ -96,6 +97,7 @@ type BaseProxy struct {
 	configurer     v1.ProxyConfigurer
 	wireProtocol   string
 	udpPacketCodec string
+	connGate       *connlimit.Gate
 
 	mu  sync.RWMutex
 	xl  *xlog.Logger
@@ -128,6 +130,51 @@ func (pxy *BaseProxy) GetLoginMsg() *msg.Login {
 
 func (pxy *BaseProxy) GetLimiter() *rate.Limiter {
 	return pxy.limiter
+}
+
+// AdmitConnection reserves one shared proxy connection slot and records the
+// connection in the in-memory/Prometheus connection counters. It never waits:
+// when the configured limit is full, it returns false so the caller can reject
+// the new connection immediately.
+func (pxy *BaseProxy) AdmitConnection() (connlimit.ReleaseFunc, bool) {
+	if pxy.connGate == nil {
+		return func() {}, true
+	}
+
+	releaseSlot, ok := pxy.connGate.Acquire()
+	if !ok {
+		pxy.xl.Warnf("reject new connection for proxy [%s]: maxConns=%d, currentConns=%d",
+			pxy.name, pxy.connGate.Limit(), pxy.connGate.Active())
+		return nil, false
+	}
+
+	proxyType := pxy.configurer.GetBaseConfig().Type
+	metrics.Server.OpenConnection(pxy.name, proxyType)
+	var releaseOnce sync.Once
+	return func() {
+		releaseOnce.Do(func() {
+			metrics.Server.CloseConnection(pxy.name, proxyType)
+			releaseSlot()
+		})
+	}, true
+}
+
+// GetActiveConns returns the proxy-local atomic connection count used by the
+// dashboard. It is the same counter enforced by AdmitConnection.
+func (pxy *BaseProxy) GetActiveConns() int64 {
+	if pxy.connGate == nil {
+		return 0
+	}
+	return pxy.connGate.Active()
+}
+
+// GetMaxConns returns the configured shared connection limit. Zero means
+// unlimited.
+func (pxy *BaseProxy) GetMaxConns() int {
+	if pxy.connGate == nil {
+		return 0
+	}
+	return pxy.connGate.Limit()
 }
 
 func (pxy *BaseProxy) GetConfigurer() v1.ProxyConfigurer {
@@ -270,6 +317,12 @@ func (pxy *BaseProxy) handleUserTCPConnection(userConn net.Conn) {
 	defer userConn.Close()
 
 	cfg := pxy.configurer.GetBaseConfig()
+	releaseConn, admitted := pxy.AdmitConnection()
+	if !admitted {
+		return
+	}
+	defer releaseConn()
+
 	// server plugin hook
 	rc := pxy.GetResourceController()
 	content := &plugin.NewUserConnContent{
@@ -314,13 +367,10 @@ func (pxy *BaseProxy) handleUserTCPConnection(userConn net.Conn) {
 	xl.Debugf("join connections, workConn(l[%s] r[%s]) userConn(l[%s] r[%s])", workConn.LocalAddr().String(),
 		workConn.RemoteAddr().String(), userConn.LocalAddr().String(), userConn.RemoteAddr().String())
 
-	name := pxy.GetName()
 	proxyType := cfg.Type
-	metrics.Server.OpenConnection(name, proxyType)
 	inCount, outCount, _ := pxy.joinUserConnection(local, userConn, proxyType, xl)
-	metrics.Server.CloseConnection(name, proxyType)
-	metrics.Server.AddTrafficIn(name, proxyType, inCount)
-	metrics.Server.AddTrafficOut(name, proxyType, outCount)
+	metrics.Server.AddTrafficIn(pxy.GetName(), proxyType, inCount)
+	metrics.Server.AddTrafficOut(pxy.GetName(), proxyType, outCount)
 	xl.Debugf("join connections closed")
 }
 
@@ -553,6 +603,7 @@ func NewProxy(ctx context.Context, options *Options) (pxy Proxy, err error) {
 		configurer:     configurer,
 		wireProtocol:   options.WireProtocol,
 		udpPacketCodec: options.UDPPacketCodec,
+		connGate:       connlimit.NewGate(configurer.GetBaseConfig().MaxConns),
 	}
 
 	factory := proxyFactoryRegistry[reflect.TypeOf(configurer)]

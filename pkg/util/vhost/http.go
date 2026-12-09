@@ -19,6 +19,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	stdlog "log"
 	"net"
 	"net/http"
@@ -29,6 +30,7 @@ import (
 	libio "github.com/fatedier/golib/io"
 	"github.com/fatedier/golib/pool"
 
+	"github.com/fatedier/frp/pkg/util/connlimit"
 	httppkg "github.com/fatedier/frp/pkg/util/http"
 	"github.com/fatedier/frp/pkg/util/log"
 )
@@ -128,6 +130,12 @@ func NewHTTPReverseProxy(option HTTPReverseProxyOptions, vhostRouter *Routers) *
 		ErrorHandler: func(rw http.ResponseWriter, req *http.Request, err error) {
 			log.Logf(log.WarnLevel, 1, "do http proxy request [host: %s] error: %v", req.Host, err)
 			if err != nil {
+				if errors.Is(err, connlimit.ErrLimitExceeded) {
+					rw.Header().Set("Retry-After", "1")
+					rw.WriteHeader(http.StatusServiceUnavailable)
+					_, _ = io.WriteString(rw, "maximum concurrent connections exceeded\n")
+					return
+				}
 				if e, ok := err.(net.Error); ok && e.Timeout() {
 					rw.WriteHeader(http.StatusGatewayTimeout)
 					return
@@ -236,7 +244,11 @@ func (rp *HTTPReverseProxy) connectHandler(rw http.ResponseWriter, req *http.Req
 
 	remote, err := rp.CreateConnection(req.Context().Value(RouteInfoKey).(*RequestRouteInfo), false)
 	if err != nil {
-		_ = NotFoundResponse().Write(client)
+		if errors.Is(err, connlimit.ErrLimitExceeded) {
+			_ = LimitExceededResponse().Write(client)
+		} else {
+			_ = NotFoundResponse().Write(client)
+		}
 		client.Close()
 		return
 	}
